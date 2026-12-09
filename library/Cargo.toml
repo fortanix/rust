@@ -65,5 +65,9 @@ rustc-std-workspace-std = { path = 'rustc-std-workspace-std' }
 compiler_builtins = { path = "./compiler-builtins/compiler-builtins" }
 enclave-runner-client = { git = "https://github.com/fortanix/rust-sgx.git", branch = "gianlu33/rte-1352-enclave-runner-client" }
 libc = { git = "https://github.com/fortanix/libc.git", branch = "fortanixvme-2023-05-07-alpha" }
+
+# `serde` and `serde_cbor` are not used directly in the std, only through `enclave-runner-client`,
+# which pulls in upstream versions. This is why we need to patch them here. See also comments in
+# `library/std/Cargo.toml`.
 serde = { git = "https://github.com/fortanix/serde.git", branch = "master" }
 serde_cbor = { git = "https://github.com/fortanix/cbor.git", branch = "fortanixvme" }

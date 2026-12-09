@@ -76,8 +76,10 @@ insecure-time = { version = "0.3", default-features = false, features = ["rustc-
 
 [target.x86_64-unknown-linux-fortanixvme.dependencies]
 enclave-runner-client = { version = "0.1", default-features = false, features = ['rustc-dep-of-std'], public = true }
-# Not used directly: turns on std mode in the fortanix/serde fork,
-# patched in by library/Cargo.toml. The wrapper pulls serde in with upstream features only.
+
+# Not used directly: turns on std mode in the fortanix/serde and fortanix/serde_cbor forks,
+# patched in by library/Cargo.toml. The `enclave-runner-client` crate pulls in upstream `serde` and `serde_cbor`,
+# which do not have the `rustc-dep-of-std` feature.
 serde = { version = "1.0.204", default-features = false, features = ["rustc-dep-of-std"] }
 serde_cbor = { version = "0.11.2", default-features = false, features = ["rustc-dep-of-std"] }
 

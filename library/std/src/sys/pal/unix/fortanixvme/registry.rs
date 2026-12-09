@@ -37,13 +37,11 @@ impl ConnectionRegistry {
 
     pub fn insert<FD: AsRawFd>(fd: &FD, info: ConnectionInfo) {
         let raw_fd = fd.as_raw_fd();
-        let mut map = Self::map().write().expect("ConnectionInfo RwLock poisoned");
-        if let Some(_prev) = map.insert(raw_fd, Arc::new(ConnectionGuard(info))) {
-            eprintln!(
-                "panic! Already keeping track of Connection info related to file descriptor {}",
-                raw_fd
-            );
-        }
+        let prev = {
+            let mut map = Self::map().write().expect("ConnectionInfo RwLock poisoned");
+            map.insert(raw_fd, Arc::new(ConnectionGuard(info)))
+        };
+        Self::drop_stale(raw_fd, prev);
     }
 
     pub fn remove<FD: AsRawFd>(fd: &FD) {
@@ -75,13 +73,31 @@ impl ConnectionRegistry {
     }
 
     pub fn duplicate_fd(fd: RawFd) -> io::Result<RawFd> {
-        let mut map = Self::map().write().expect("ConnectionInfo RwLock poisoned");
-        let info = map.get(&fd).ok_or(io::Error::from(io::ErrorKind::InvalidData))?.clone();
-        let dup = cvt(unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) })?;
-        assert!(dup != fd);
-        if map.insert(dup, info).is_some() {
-            panic!("Connection info still exists");
-        }
+        let (dup, stale) = {
+            let mut map = Self::map().write().expect("ConnectionInfo RwLock poisoned");
+            let info = map.get(&fd).ok_or(io::Error::from(io::ErrorKind::InvalidData))?.clone();
+            let dup = cvt(unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) })?;
+            assert!(dup != fd);
+            (dup, map.insert(dup, info))
+        };
+        Self::drop_stale(fd, stale);
         Ok(dup)
+    }
+
+    /// Handles an entry that `insert` or `duplicate_fd` replaced: the registry
+    /// already had an entry for an fd number the kernel just handed out again.
+    /// This happens when an fd is closed without going through std (e.g.
+    /// `into_raw_fd` followed by `libc::close`), so `remove` never ran.
+    fn drop_stale(raw_fd: RawFd, stale: Option<Arc<ConnectionGuard>>) {
+        if let Some(stale) = stale {
+            rtprintpanic!(
+                "warning: stale connection info for fd {raw_fd}: the fd was closed without \
+                 going through std (e.g. `into_raw_fd` followed by `libc::close`); closing \
+                 the old runner connection\n"
+            );
+            // Tells the runner to close the old connection, unless another fd
+            // created by `duplicate_fd` still shares this guard.
+            drop(stale);
+        }
     }
 }
