@@ -88,6 +88,13 @@ impl ConnectionRegistry {
     /// already had an entry for an fd number the kernel just handed out again.
     /// This happens when an fd is closed without going through std (e.g.
     /// `into_raw_fd` followed by `libc::close`), so `remove` never ran.
+    /// 
+    /// TODO [RTE-1411] It may be possible that the stale vsock port is reused
+    /// on another connection. If so, the runner's entry for it now belongs to
+    /// the new connection, and sending `Close` would remove it instead. This is
+    /// unlikely: vsock ports are 32-bit and the enclave picks them at random in
+    /// 1024..=u32::MAX (vsock's `random_port`), so the odds are ~1 in 4
+    /// billion.
     fn drop_stale(raw_fd: RawFd, stale: Option<Arc<ConnectionGuard>>) {
         if let Some(stale) = stale {
             rtprintpanic!(
